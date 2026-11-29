@@ -36,7 +36,7 @@ const REPORT_DATA = {
    · 值填该地点的客服 / 店家账号，例如 "@bujidaotoutou"
    · 值填 ""  → 表示该地点暂无联系方式（选中时会清空联系框）
    · 整行删掉 → 选中该地点时不会改动联系框（保留原内容）
-   · wsw / zhentan / hangxian 三个页面共用这一份配置
+   · 报告生成器页面共用这一份配置
    ============================================================ */
 const REPORT_CONTACTS = {
   "布吉岛":   "@bujidaotoutou",   // 例： "@bujidaotoutou"
@@ -72,8 +72,7 @@ const ARCHIVE = `委托报告归档信息
    通用：地点输入框 → 联系方式输入框 自动联动
    ------------------------------------------------------------
    页面里调用一次即可：
-     const contactAutofill = bindContactAutofill('place');   // wsw / zhentan
-     const contactAutofill = bindContactAutofill('route');   // hangxian
+     const contactAutofill = bindContactAutofill('place');   // 报告生成器（index.html）
    ------------------------------------------------------------
    规则：
    · 用户手动改过联系方式后，再换地点不会覆盖他填的内容
