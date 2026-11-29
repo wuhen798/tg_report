@@ -74,6 +74,7 @@
     font-family:"PingFang SC","Microsoft YaHei",monospace;
   }
   .placeholder{color:var(--sub);}
+  .hint{color:var(--sub); font-size:12px; margin:0 0 8px;}
 
   /* 复制并跳转机器人按钮 */
   #copyAndJumpBtn{
@@ -105,8 +106,8 @@
 
   <!-- 粘贴解析区 -->
   <div class="paste-box">
-    <label>📥 粘贴已有委托报告，自动填充下方表单</label>
-    <textarea id="pasteInput" placeholder="把完整的委托报告粘贴到这里，然后点「解析填充」"></textarea>
+    <label>📥 粘贴已有委托报告，自动填充下方基本信息与评分</label>
+    <textarea id="pasteInput" placeholder="把完整的委托报告粘贴到这里，然后点「解析填充」。（委托经过 / 委托总结 不会被拆解，需在下方自行填写）"></textarea>
     <div class="paste-btns">
       <button id="parseBtn">解析填充</button>
       <button id="clearPasteBtn">清空粘贴区</button>
@@ -193,6 +194,7 @@
   <!-- 正文 -->
   <fieldset>
     <legend>正文</legend>
+    <p class="hint">以下两项需自己填写，解析粘贴内容时不会自动拆解。</p>
 
     <label>委托经过 <span class="req">*</span></label>
     <textarea id="process" placeholder="服务过程 &amp; 服务体验……（不得写超课表内容！）"></textarea>
@@ -357,8 +359,7 @@ function buildReport(){
   out += `#委托人 ${client}\n`;
   out += `#委托日期 ${date}\n`;
   out += `#委托报酬 ${fee}\n`;
-  out += `#被委托人特征\n`;
-  if(tags) out += `${tags}\n`;
+  out += `#被委托人特征${tags ? ' ' + tags : ''}\n`;
   out += `#人照一致度 ${sLook}\n`;
   out += `#颜值 ${sFace}\n`;
   out += `#身材 ${body}\n`;
@@ -374,35 +375,6 @@ function buildReport(){
   return out;
 }
 
-/* ---------- 剥离原文中已有的「归档信息」块，避免重复 ---------- */
-function stripArchiveBlock(text){
-  const lines = text.split(/\r?\n/);
-  const out = [];
-  let skipping = false;
-
-  for(const line of lines){
-    const t = line.trim();
-
-    // 命中归档块标题（兼容 emoji / 前缀，如「📮 委托报告归档信息」）
-    if(t.includes('委托报告归档信息')){
-      skipping = true;
-      continue;
-    }
-
-    if(skipping){
-      // 归档块结束标志：下一份报告的开头
-      if(/^深圳MMK万事屋/.test(t) || /^#委托发生地/.test(t)){
-        skipping = false;      // 结束跳过，本行保留
-      }else{
-        continue;              // 仍在归档块内，丢弃
-      }
-    }
-
-    out.push(line);
-  }
-  return out.join('\n');
-}
-
 /* ---------- 解析粘贴的报告，回填表单 ---------- */
 function parseReport(text){
   if(!text || !text.trim()){
@@ -410,44 +382,78 @@ function parseReport(text){
     return false;
   }
 
-  // ★ 先剥离归档块，再做解析（防止 process / summary 吞入归档，导致生成时重复）
-  const cleaned = stripArchiveBlock(text);
-  if(!cleaned.trim()){
-    showToast('❌ 未识别到有效报告内容', true);
-    return false;
+  const lines = text.split(/\r?\n/);
+
+  // 已知标签（用于判断「下一行是不是另一个字段」，以及特征段落何时结束）
+  const KNOWN_LABELS = [
+    '委托发生地','被委托人','联系方式','委托人','委托日期','委托报酬',
+    '被委托人特征','人照一致度','颜值','身材','性格',
+    '上路评分','中路评分','情绪价值评分','综合评分',
+    '委托经过','委托总结','适合人群'
+  ];
+
+  // 该行是否是「#标签 值」形式的字段行（不是 #颜值高 这类特征词）
+  function isLabelLine(lineText){
+    const t = lineText.trim();
+    if(!t.startsWith('#')) return false;
+    const body = t.slice(1);
+    return KNOWN_LABELS.some(l => body === l || /^[\s:：@]/.test(body.slice(l.length)) && body.startsWith(l));
   }
 
-  const lines = cleaned.split(/\r?\n/);
-
-  function findLine(prefix){
-    for(const line of lines){
-      const t = line.trim();
-      if(t.startsWith(prefix)){
-        return t.slice(prefix.length).trim();
+  // 取「#标签 值」；标签后必须为空白/冒号/井号/@ 或行尾，避免把特征词 #颜值高 当成 #颜值
+  function findLine(prefix, allowNextLine = false){
+    for(let i = 0; i < lines.length; i++){
+      const raw = lines[i].trim();
+      if(!raw.startsWith(prefix)) continue;
+      const restRaw = raw.slice(prefix.length);
+      if(restRaw && !/^[\s:：#@]/.test(restRaw)) continue;
+      let value = restRaw.replace(/^[\s#:：]+/, '').trim();
+      // 兼容值写在下一行：如「#委托发生地」换行「#布吉岛」
+      if(!value && allowNextLine && i + 1 < lines.length){
+        const nxt = lines[i + 1].trim();
+        if(nxt && !isLabelLine(nxt)){
+          value = nxt.replace(/^[\s#:：]+/, '').trim();
+        }
       }
+      return value;
     }
     return '';
   }
 
-  let place = findLine('#委托发生地');
-  place = place.replace(/^#/, '').trim();
+  // 整段括号/占位词视为未填写，如「（文字表述）」「（点击查看客服号信息）」
+  function cleanPlaceholder(value){
+    const t = (value || '').trim();
+    if(!t) return '';
+    if(/^[（(].*[）)]$/.test(t)) return '';
+    if(t === '文字表述') return '';
+    if(/^[Xx]{1,4}$/.test(t)) return '';
+    return t;
+  }
 
-  let target = findLine('#被委托人');
-  target = target.replace(/^#/, '').trim();
-
-  const contact = findLine('#联系方式');
-  const client  = findLine('#委托人');
+  const place   = cleanPlaceholder(findLine('#委托发生地', true));
+  const target  = cleanPlaceholder(findLine('#被委托人', true));
+  const contact = cleanPlaceholder(findLine('#联系方式'));
+  const client  = cleanPlaceholder(findLine('#委托人', true));
   const date    = findLine('#委托日期');
   const fee     = findLine('#委托报酬');
 
+  // 特征：兼容「#被委托人特征 #词1 #词2」同一行，以及标签后另起多行特征
   let tags = '';
   for(let i = 0; i < lines.length; i++){
-    if(lines[i].trim() === '#被委托人特征'){
-      if(lines[i+1] && lines[i+1].trim().startsWith('#')){
-        tags = lines[i+1].trim();
-      }
+    const t = lines[i].trim();
+    if(!t.startsWith('#被委托人特征')) continue;
+    const parts = [];
+    const rest = t.slice('#被委托人特征'.length).trim();
+    if(rest) parts.push(rest);
+    for(let j = i + 1; j < lines.length; j++){
+      const nt = lines[j].trim();
+      if(!nt) continue;
+      if(isLabelLine(nt)) break;        // 遇到下一个字段标签，特征段落结束
+      if(nt.startsWith('#')) { parts.push(nt); continue; }
       break;
     }
+    tags = parts.join(' ');
+    break;
   }
 
   const sLook = findLine('#人照一致度');
@@ -457,22 +463,10 @@ function parseReport(text){
   const sEmo  = findLine('#情绪价值评分');
   const sAll  = findLine('#综合评分');
 
-  const body = findLine('#身材');
-  const char = findLine('#性格');
+  const body = cleanPlaceholder(findLine('#身材'));
+  const char = cleanPlaceholder(findLine('#性格'));
 
-  let process = '';
-  const pIdx = lines.findIndex(l => l.trim() === '委托经过：');
-  const sIdx = lines.findIndex(l => l.trim() === '委托总结：');
-  if(pIdx !== -1){
-    const end = sIdx !== -1 ? sIdx : lines.length;
-    process = lines.slice(pIdx + 1, end).join('\n').trim();
-  }
-
-  // 归档块已提前剥离，summary 只需取到文件末尾即可
-  let summary = '';
-  if(sIdx !== -1){
-    summary = lines.slice(sIdx + 1).join('\n').trim();
-  }
+  // 委托经过 / 委托总结 属于自由正文，不参与拆解，由用户自行填写（不覆盖已填内容）
 
   if(place){
     $('place').value = place;
@@ -482,14 +476,14 @@ function parseReport(text){
     $('target').value = target;
   }
 
-  $('contact').value = contact;
+  if(contact) $('contact').value = contact;   // 解析不到时保留「地点 → 联系方式」自动填充
   // 委托人已在小程序加载时按 Telegram 身份自动回填，拆解不回填/不覆盖；仅空值时兜底
-  if(!$('client').value.trim()) $('client').value = client;
+  if(client && !$('client').value.trim()) $('client').value = client;
   $('date').value    = date;
   $('fee').value     = fee;
   $('tags').value    = tags;
-  $('body').value    = body === '（文字表述）' ? '' : body;
-  $('char').value    = char === '（文字表述）' ? '' : char;
+  $('body').value    = body;
+  $('char').value    = char;
 
   $('s_look').value = sLook;
   $('s_face').value = sFace;
@@ -497,9 +491,6 @@ function parseReport(text){
   $('s_mid').value  = sMid;
   $('s_emo').value  = sEmo;
   $('s_all').value  = sAll;
-
-  $('process').value = process;
-  $('summary').value = summary;
 
   contactAutofill.reset();   // 解析后恢复「地点 → 联系方式」自动跟随
 
