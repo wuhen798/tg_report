@@ -323,6 +323,14 @@ function validate(){
   return true;
 }
 
+/* ---------- 自由正文统一格式：去前导空白，每个非空行加 4 空格 ---------- */
+function normalizeFreeText(text){
+  const rows = (text || '').split('\n').map(l => l.trim());
+  while(rows.length && !rows[0]) rows.shift();
+  while(rows.length && !rows[rows.length - 1]) rows.pop();
+  return rows.map(l => (l ? '    ' + l : '')).join('\n');
+}
+
 /* ---------- 生成报告 ---------- */
 function buildReport(){
   const place   = $('place').value.trim();
@@ -348,9 +356,9 @@ function buildReport(){
   const sEmo  = $('s_emo').value.trim();
   const sAll  = $('s_all').value.trim();
 
-  // 只去掉末尾空白，保留首行 4 空格缩进（trim 会连同首行缩进一起删掉）
-  const process = $('process').value.replace(/\s+$/, '');
-  const summary = $('summary').value.replace(/\s+$/, '');
+  // 生成时也统一格式，保证首行和换行后都是 4 空格缩进
+  const process = normalizeFreeText($('process').value);
+  const summary = normalizeFreeText($('summary').value);
 
   let out = '';
   out += `深圳MMK万事屋の委托报告\n`;
@@ -495,10 +503,7 @@ function parseReport(text){
       if(isFreeTextStop(raw.trim())) break;
       out.push(raw);
     }
-    while(out.length && !out[0]) out.shift();
-    while(out.length && !out[out.length - 1]) out.pop();
-    // 去掉原有前导空格后，统一给每个非空行加 4 空格缩进
-    return out.map(l => (l ? '    ' + l : '')).join('\n');
+    return normalizeFreeText(out.join('\n'));
   }
   const processText = extractFreeText('委托经过');
   const summaryText = extractFreeText('委托总结');
