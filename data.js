@@ -63,6 +63,7 @@ const REPORT_CONTACTS = {
   "柚柠":     "@Youningmm",
   "暮色":     "@SZmuse",
   "樱绽":     "@shengzheng_yz",
+  "暧昧":     "@aimeimmkkf",
 };
 
 /* 归档信息（固定在报告末尾）*/
