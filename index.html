@@ -468,7 +468,8 @@ function parseReport(text){
 
   // 自由正文：委托经过 / 委托总结（一并解析回填，可继续编辑）
   function cleanLine(s){
-    return (s || '').replace(/[\u200b\u200c\u200d\ufeff]/g, '').trimEnd();
+    // 先去掉原有前导/尾部空白（含 tab、两空格），后续统一补 4 空格缩进
+    return (s || '').replace(/[\u200b\u200c\u200d\ufeff]/g, '').trim();
   }
   function isFreeTextStop(t){
     return /^#?委托经过\s*[:：]?/.test(t)
@@ -493,7 +494,10 @@ function parseReport(text){
       if(isFreeTextStop(raw.trim())) break;
       out.push(raw);
     }
-    return out.join('\n').trim();
+    while(out.length && !out[0]) out.shift();
+    while(out.length && !out[out.length - 1]) out.pop();
+    // 去掉原有前导空格后，统一给每个非空行加 4 空格缩进
+    return out.map(l => (l ? '    ' + l : '')).join('\n');
   }
   const processText = extractFreeText('委托经过');
   const summaryText = extractFreeText('委托总结');
