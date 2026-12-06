@@ -348,8 +348,9 @@ function buildReport(){
   const sEmo  = $('s_emo').value.trim();
   const sAll  = $('s_all').value.trim();
 
-  const process = $('process').value.trim();
-  const summary = $('summary').value.trim();
+  // 只去掉末尾空白，保留首行 4 空格缩进（trim 会连同首行缩进一起删掉）
+  const process = $('process').value.replace(/\s+$/, '');
+  const summary = $('summary').value.replace(/\s+$/, '');
 
   let out = '';
   out += `深圳MMK万事屋の委托报告\n`;
