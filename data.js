@@ -69,7 +69,7 @@ const REPORT_CONTACTS = {
 const ARCHIVE = `委托报告归档信息
 万事屋交流群：https://t.me/szmmkwsw
 万事屋黑板报：https://t.me/szmmkwswhbb
-审核人：珊迪 @SandyChecks927 伪善 @weishan001 斯泰 @stlmcx007`;
+审核人：珊迪 @sandychecks1 伪善 @weishan001 斯泰 @stlmcx007`;
 
 /* ============================================================
    通用：地点输入框 → 联系方式输入框 自动联动
