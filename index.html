@@ -361,7 +361,6 @@ function buildReport(){
   const summary = normalizeFreeText($('summary').value);
 
   let out = '';
-  out += `深圳MMK万事屋の委托报告\n`;
   out += `#委托发生地 #${place}\n`;
   out += `#被委托人 #${target}\n`;
   out += `#联系方式 ${contact}\n`;
@@ -390,6 +389,9 @@ function parseReport(text){
     showToast('❌ 粘贴内容为空', true);
     return false;
   }
+
+  // 兼容旧报告：顶部标题行不参与解析（新生成的报告已不再输出该标题）
+  text = text.replace(/^\s*深圳MMK万事屋の委托报告\s*(?:\r?\n|$)/, '');
 
   const lines = text.split(/\r?\n/);
 
